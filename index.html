@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Neon Rüzgâr: Balon Patlatma (Geniş Ekran)</title>
+<style>
+:root {
+    --bg: #0b0f26;
+    --panel: #141a3f;
+    --panel2: #192159;
+    --ink: #eef0ff;
+    --muted: #a9add6;
+    --accent: #6c5dd3;
+    --gold: #ffde59;
+    --good: #2ecc71;
+    --bad: #ff595e;
+}
+
+* { box-sizing: border-box; user-select: none; }
+html, body { height: 100%; margin: 0; background: var(--bg); color: var(--ink); font-family: Inter, system-ui, Seg UI, Roboto, Arial; overflow: hidden; }
+.wrapper {
+    height: 100%;
+}
+
+/* Oyun alanı (Artık tam ekran) */
+#game {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    background: radial-gradient(110% 90% at 50% 100%, var(--panel2) 0%, var(--bg) 70%);
+    overflow: hidden;
+}
+
+/* Üst bar */
+.topbar {
+    position: absolute; left: 0; right: 0; top: 0;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 18px; z-index: 10; font-weight: 700;
+    background: rgba(0,0,0,0.15);
+}
+.score { font-size: 1.2rem; text-shadow: 0 0 10px var(--accent); }
+.controls { display: flex; align-items:center; gap: 8px; }
+.btn {
+    background: linear-gradient(180deg, var(--accent), #4e42c2);
+    color: #fff; border: 1px solid rgba(255, 255, 255, .2);
+    border-radius: 10px; padding: 8px 12px; cursor: pointer;
+    box-shadow: 0 6px 14px rgba(0, 0, 0, .35);
+    display: flex; align-items: center; gap: 8px; font-weight: 700;
+}
+.btn:active { transform: translateY(1px); }
+.btn.good { background: linear-gradient(180deg, var(--good), #177845); }
+.btn.ghost { background: linear-gradient(180deg, #2b2f55, #1d2147); }
+
+.btn:focus, .btn:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--gold);
+}
+
+/* Tam Ekran Butonunun içindeki ikon boyutu */
+#fullscreenBtn img {
+    width: 20px;
+    height: 20px;
+}
+
+
+/* Balonlar */
+.balloon {
+    position: absolute; bottom: -120px;
+    width: 70px; height: 90px;
+    border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+    box-shadow: 0 0 18px rgba(255, 255, 255, .12);
+    cursor: pointer; z-index: 5;
+    animation: rise var(--speed, 5s) linear forwards,
+               sway var(--sway, 2.5s) ease-in-out infinite alternate;
+}
+.balloon::after {
+    content: ""; position: absolute; left: 50%; bottom: -8px; transform: translateX(-50%);
+    width: 0; height: 0; border-left: 6px solid transparent; border-right: 6px solid transparent; border-top: 12px solid;
+}
+.balloon.red { background: radial-gradient(circle at 65% 35%, #ff8a8a, #e74c3c); box-shadow: 0 0 14px #e74c3c; }
+.balloon.red::after { border-top-color: #c0392b; }
+.balloon.blue { background: radial-gradient(circle at 65% 35%, #a2d7f5, #3498db); box-shadow: 0 0 14px #3498db; }
+.balloon.blue::after { border-top-color: #2980b9; }
+.balloon.gold { width: 80px; height: 100px; background: radial-gradient(circle at 65% 35%, #fff5a1, #ffde59); box-shadow: 0 0 22px #ffde59; }
+.balloon.gold::after { border-top-color: #f1c40f; }
+.balloon.bomb {
+    width: 64px; height: 64px; border-radius: 50%;
+    background: radial-gradient(circle at 60% 30%, #ff9aa3, #c3001b 70%, #5a0010 100%);
+    box-shadow: 0 0 18px #ff2b4a;
+    animation: rise var(--speed, 5s) linear forwards,
+               sway var(--sway, 2s) ease-in-out infinite alternate,
+               pulse 1.2s ease-in-out infinite;
+}
+.balloon.bomb::after { display: none; }
+
+@keyframes rise { from { bottom: -120px; } to { bottom: calc(100% + 140px); } }
+@keyframes sway { from { transform: translateX(var(--sx, -30px)); } to { transform: translateX(var(--tx, 30px)); } }
+@keyframes pulse { 0% { filter: brightness(1); } 50% { filter: brightness(1.35); } 100% { filter: brightness(1); } }
+
+/* Pop efekti */
+.pop {
+    position: absolute; width: 110px; height: 110px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(255, 255, 255, .85) 0%, rgba(255, 255, 255, 0) 70%);
+    transform: scale(0); pointer-events: none; z-index: 9; animation: pop .28s ease-out forwards;
+}
+@keyframes pop { from { transform: scale(0); opacity: 1; } to { transform: scale(1.25); opacity: 0; } }
+
+/* Başlangıç ve Şifre modalları */
+.modal {
+    position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+    background: rgba(11, 15, 38, .7); backdrop-filter: blur(8px); z-index: 20;
+}
+.modal.active { display: flex; }
+.card {
+    position: relative; /* Kapatma butonu için eklendi */
+    width: min(92%, 520px); background: linear-gradient(160deg, var(--panel), var(--panel2));
+    border: 1px solid var(--accent); border-radius: 16px; padding: 28px 26px;
+    text-align: center; box-shadow: 0 18px 60px rgba(0, 0, 0, .55);
+}
+.card h2 { margin: 0 0 10px; font-size: 1.9rem; color: var(--gold); }
+.card p { margin: 0; color: var(--muted); }
+.passbox {
+    margin: 18px auto 0; display: flex; align-items: center; justify-content: center; gap: 10px;
+    padding: 10px 12px; border-radius: 12px; background: rgba(0, 0, 0, .3); width: max-content;
+}
+.pass { font-weight: 800; letter-spacing: 2px; color: var(--gold); text-shadow: 0 0 10px var(--gold); }
+
+/* Kapatma (X) butonu stili */
+.close-btn {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    width: 30px;
+    height: 30px;
+    border: none;
+    background: rgba(255,255,255,0.1);
+    color: var(--muted);
+    border-radius: 50%;
+    font-size: 20px;
+    line-height: 30px;
+    text-align: center;
+    cursor: pointer;
+    transition: background-color 0.2s, color 0.2s;
+}
+.close-btn:hover {
+    background: rgba(255,255,255,0.2);
+    color: var(--ink);
+}
+
+/* Sol-alt bilgi etiketi */
+.info {
+    position: absolute; left: 12px; bottom: 10px; z-index: 11;
+    color: var(--gold); font-weight: 700; font-size: .95rem;
+    text-shadow: 0 0 8px rgba(255, 222, 89, .55);
+    background: rgba(0, 0, 0, .25);
+    border: 1px solid rgba(255, 255, 255, .15);
+    padding: 6px 10px; border-radius: 10px;
+}
+</style>
+</head>
+<body>
+
+<div class="wrapper">
+    <div id="game" aria-label="Balon Oyunu">
+        <div class="topbar">
+            <div class="score">Puan: <span id="score">0</span></div>
+            <div class="controls">
+                <button class="btn ghost" id="fullscreenBtn" title="Tam Ekran Modu">
+                    <img id="icon-expand" src="https://raw.githubusercontent.com/erhan3861/Maze-oyunu/main/maximize.png" alt="Tam Ekran Yap" />
+                    <img id="icon-compress" src="https://raw.githubusercontent.com/erhan3861/Maze-oyunu/main/minimize.png" alt="Tam Ekrandan Çık" style="display:none;" />
+                </button>
+                <button class="btn good" id="startBtn">BAŞLAT</button>
+            </div>
+        </div>
+
+        <div class="info">Altın=20 · Mavi=10 · Kırmızı=5 · <b style="color:#ff9aa3">Bomba=−15</b> · Hedef: <b>100</b></div>
+
+        <div class="modal active" id="startModal" role="dialog" aria-modal="true">
+            <div class="card">
+                <h2>Neon Rüzgâr</h2>
+                <p>Balonları patlat, bombalardan uzak dur. Hedef: <b>300 puan</b>.</p>
+                <div style="margin-top:14px">
+                    <button class="btn good" id="startBtn2">Oyuna Başla</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="modal" id="passModal" role="dialog" aria-modal="true">
+            <div class="card">
+                <button id="closePassModalBtn" class="close-btn" title="Kapat">&times;</button>
+                <h2>Tebrikler!</h2>
+                <p>300 puanı geçtin. Bölüm şifren hazır:</p>
+                <div class="passbox">
+                    <span class="pass" id="password">—</span>
+                    <button class="btn" id="copyBtn">Kopyala</button>
+                </div>
+                <p style="margin-top:12px;color:var(--muted)">Yeni oyun için üstteki <b>BAŞLAT</b> butonunu kullan.</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(() => {
+    'use strict';
+
+    // --- DOM
+    const game = document.getElementById('game');
+    const scoreEl = document.getElementById('score');
+    const startBtn = document.getElementById('startBtn');
+    const startBtn2 = document.getElementById('startBtn2');
+    const startModal = document.getElementById('startModal');
+    const passModal = document.getElementById('passModal');
+    const passwordEl = document.getElementById('password');
+    const copyBtn = document.getElementById('copyBtn');
+    const closePassModalBtn = document.getElementById('closePassModalBtn');
+    const fullscreenBtn = document.getElementById('fullscreenBtn');
+    const iconExpand = document.getElementById('icon-expand');
+    const iconCompress = document.getElementById('icon-compress');
+
+    // --- AYARLAR
+    const PASSWORD_KEY = 'NEON-KEY-2025';
+    const TARGET_SCORE = 300;
+    const SPAWN_MS = 550;
+    const BOMB_RATE = 0.12;
+    const GOLD_RATE = 0.18;
+    const BLUE_RATE = 0.40;
+    const SPEED_MIN_S = 3.2;
+    const SPEED_MAX_S = 6.2;
+    const SWAY_MIN_S = 1.6;
+    const SWAY_MAX_S = 3.2;
+
+    // --- STATE
+    let running = false;
+    let spawnId = null;
+    let score = 0;
+
+    // --- UTIL
+    const rand = (a, b) => Math.random() * (b - a) + a;
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    const px = v => `${v}px`;
+
+    function setScore(v) {
+        score = v;
+        scoreEl.textContent = score;
+        if (score >= TARGET_SCORE && running) endWithPassword();
+    }
+
+    function startGame() {
+        game.querySelectorAll('.balloon,.pop').forEach(n => n.remove());
+        setScore(0);
+        running = true;
+        startModal.classList.remove('active');
+        passModal.classList.remove('active');
+        spawnId = setInterval(spawnBalloon, SPAWN_MS);
+    }
+
+    function stopGame() {
+        running = false;
+        if (spawnId) { clearInterval(spawnId); spawnId = null; }
+    }
+
+    function endWithPassword() {
+        stopGame();
+        passwordEl.textContent = PASSWORD_KEY;
+        passModal.classList.add('active');
+    }
+
+    function spawnBalloon() {
+        if (!running) return;
+        const w = game.clientWidth;
+        const x = rand(10, Math.max(10, w - 90));
+        const speedS = rand(SPEED_MIN_S, SPEED_MAX_S);
+        const swayS = rand(SWAY_MIN_S, SWAY_MAX_S);
+
+        const r = Math.random();
+        let points = 5, cls = 'balloon red';
+        if (r < BOMB_RATE) {
+            points = -15; cls = 'balloon bomb';
+        } else if (r < BOMB_RATE + GOLD_RATE) {
+            points = 20; cls = 'balloon gold';
+        } else if (r < BOMB_RATE + GOLD_RATE + BLUE_RATE) {
+            points = 10; cls = 'balloon blue';
+        }
+
+        const b = document.createElement('div');
+        b.className = cls;
+        b.style.left = px(x);
+        b.style.setProperty('--speed', `${speedS}s`);
+        b.style.setProperty('--sway', `${swayS}s`);
+        const sx = rand(-40, -10), tx = rand(10, 40);
+        b.style.setProperty('--sx', px(sx));
+        b.style.setProperty('--tx', px(tx));
+        b.dataset.points = String(points);
+
+        b.addEventListener('click', onPop, { once: true, passive: true });
+
+        const ttl = speedS * 1000 + 140;
+        const rm = setTimeout(() => { b.remove(); }, ttl);
+        b.dataset.rm = rm;
+
+        game.appendChild(b);
+    }
+
+    function onPop(e) {
+        if (!running) return;
+        const b = e.currentTarget;
+        const pts = parseInt(b.dataset.points || '0', 10);
+
+        const r = b.getBoundingClientRect();
+        const rg = game.getBoundingClientRect();
+        const ef = document.createElement('div');
+        ef.className = 'pop';
+        ef.style.left = px(r.left - rg.left - 20);
+        ef.style.top = px(r.top - rg.top - 20);
+        game.appendChild(ef);
+        setTimeout(() => ef.remove(), 280);
+
+        setScore(clamp(score + pts, 0, 9999));
+
+        const t = parseInt(b.dataset.rm || '0', 10);
+        if (t) clearTimeout(t);
+        b.remove();
+    }
+
+    function toggleFullscreen() {
+        if (!document.fullscreenElement) {
+            document.documentElement.requestFullscreen().catch(err => {
+                alert(`Tam ekran modu başlatılamadı: ${err.message}`);
+            });
+        } else if (document.exitFullscreen) {
+            document.exitFullscreen();
+        }
+    }
+
+    function updateFullscreenIcon() {
+        if (document.fullscreenElement) {
+            iconExpand.style.display = 'none';
+            iconCompress.style.display = 'block';
+        } else {
+            iconExpand.style.display = 'block';
+            iconCompress.style.display = 'none';
+        }
+    }
+
+    async function copyPass() {
+        const t = passwordEl.textContent.trim();
+        if (!t || t === '—') return;
+        try {
+            await navigator.clipboard.writeText(t);
+            copyBtn.textContent = '✅ Kopyalandı';
+        } catch {
+            copyBtn.textContent = '❌ Hata';
+        }
+        setTimeout(() => copyBtn.textContent = 'Kopyala', 1400);
+    }
+
+    startBtn.addEventListener('click', startGame);
+    startBtn2.addEventListener('click', startGame);
+    copyBtn.addEventListener('click', copyPass);
+    fullscreenBtn.addEventListener('click', toggleFullscreen);
+    document.addEventListener('fullscreenchange', updateFullscreenIcon);
+    closePassModalBtn.addEventListener('click', () => {
+        passModal.classList.remove('active');
+    });
+
+    window.addEventListener('keydown', (e) => {
+        if (e.key === ' ') { e.preventDefault(); running ? stopGame() : startGame(); }
+    });
+
+    document.addEventListener('visibilitychange', () => { if (document.hidden) stopGame(); });
+})();
+</script>
+</body>
+</html>
